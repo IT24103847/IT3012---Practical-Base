@@ -3,257 +3,417 @@ import tkinter as tk
 
 
 class VisualGridHuntGame:
-    """A flexible Pacman-style grid environment with support for configurable opponents and larger scales."""
+    """Pacman-style grid environment with local agent perception."""
 
-    def __init__(self, width=10, height=10, num_food=10, num_opponents=2, num_traps=5, custom_walls=None):
+    def __init__(self, width=10, height=10, num_food=10,
+                 num_traps=5, custom_walls=None):
+
         self.width = width
         self.height = height
-        self.agent_pos = [0, 0]  
+
+        self.agent_pos = [0, 0]
+
+        # Agent facing direction
+        self.direction = "Up"
+
 
         if custom_walls is not None:
             self.walls = set(custom_walls)
-        else:
-           
-            self.walls = {(2, 2), (2, 3), (5, 5), (6, 5), (3, 7)}
 
-       
+        else:
+            self.walls = {
+                (2, 2),
+                (2, 3),
+                (5, 5),
+                (6, 5),
+                (3, 7)
+            }
+
+
+
+        # Create food
         self.food_positions = set()
+
         while len(self.food_positions) < num_food:
+
             fx = random.randint(0, self.width - 1)
             fy = random.randint(0, self.height - 1)
-            pos_tuple = (fx, fy)
-            if pos_tuple != (0, 0) and pos_tuple not in self.walls:
-                self.food_positions.add(pos_tuple)
 
-       
+            pos = (fx, fy)
+
+            if pos != (0,0) and pos not in self.walls:
+                self.food_positions.add(pos)
+
+
+
+        # Create traps
         self.toxic_traps = set()
+
         while len(self.toxic_traps) < num_traps:
+
             tx = random.randint(0, self.width - 1)
             ty = random.randint(0, self.height - 1)
-            trap_pos = (tx, ty)
-            if (trap_pos != (0, 0) and
-                trap_pos not in self.walls and
-                trap_pos not in self.food_positions):
-                self.toxic_traps.add(trap_pos)
 
-       
-        self.opponents = []
-        while len(self.opponents) < num_opponents:
-            ox = random.randint(0, self.width - 1)
-            oy = random.randint(0, self.height - 1)
-            op_pos = [ox, oy]
-            if (tuple(op_pos) != (0, 0) and
-                tuple(op_pos) not in self.walls and
-                tuple(op_pos) not in self.food_positions and
-                tuple(op_pos) not in self.toxic_traps):
-                self.opponents.append(op_pos)
+            pos = (tx, ty)
+
+            if (
+                pos != (0,0)
+                and pos not in self.walls
+                and pos not in self.food_positions
+            ):
+                self.toxic_traps.add(pos)
+
+
 
         self.score = 0
         self.steps = 0
         self.collision = False
 
-    def get_percept(self) -> dict:
+
+
+    def get_percept(self):
+
         """
-        Step 2.2: Returns the agent's perception of the environment.
-        Now includes 'smells_toxin' sensor to detect toxic traps at agent's position.
+        LOCAL perception only.
+        No global coordinates are revealed.
         """
+
+        x, y = self.agent_pos
+
+
+        # Find cell ahead
+        if self.direction == "Up":
+            ahead = (x, y+1)
+
+        elif self.direction == "Down":
+            ahead = (x, y-1)
+
+        elif self.direction == "Left":
+            ahead = (x-1, y)
+
+        else:
+            ahead = (x+1, y)
+
+
+
+        outside = (
+            ahead[0] < 0 or
+            ahead[0] >= self.width or
+            ahead[1] < 0 or
+            ahead[1] >= self.height
+        )
+
+
         return {
-            'agent_pos': list(self.agent_pos),
-            'opponent_positions': [list(op) for op in self.opponents],
-            'smells_food': tuple(self.agent_pos) in self.food_positions,
-            'hit_wall': tuple(self.agent_pos) in self.walls,
-            'smells_toxin': tuple(self.agent_pos) in self.toxic_traps,
-            'collision': self.collision,
-            'score': self.score,
-            'remaining_food': len(self.food_positions),
-            'remaining_traps': len(self.toxic_traps)  
+
+            "wall_ahead":
+                outside or ahead in self.walls,
+
+
+            "food_here":
+                tuple(self.agent_pos) in self.food_positions,
+
+
+            "toxin_here":
+                tuple(self.agent_pos) in self.toxic_traps,
+
+
+            "collision":
+                self.collision,
+
+
+            "score":
+                self.score,
+
+
+            "remaining_food":
+                len(self.food_positions)
         }
 
-    def execute_action(self, action: str):
-        """
-        Step 2.3: Execute the agent's action and update environment state.
-        Now includes penalty for stepping on toxic traps.
-        """
+
+
+    def execute_action(self, action):
+
         self.steps += 1
+
+        # Update facing direction
+        self.direction = action
+
+
         new_pos = list(self.agent_pos)
 
-        if action == 'Up':
-            new_pos[1] = min(self.height - 1, new_pos[1] + 1)
-        elif action == 'Down':
-            new_pos[1] = max(0, new_pos[1] - 1)
-        elif action == 'Left':
-            new_pos[0] = max(0, new_pos[0] - 1)
-        elif action == 'Right':
-            new_pos[0] = min(self.width - 1, new_pos[0] + 1)
 
-       
+        if action == "Up":
+
+            new_pos[1] = min(
+                self.height-1,
+                new_pos[1]+1
+            )
+
+
+        elif action == "Down":
+
+            new_pos[1] = max(
+                0,
+                new_pos[1]-1
+            )
+
+
+        elif action == "Left":
+
+            new_pos[0] = max(
+                0,
+                new_pos[0]-1
+            )
+
+
+        elif action == "Right":
+
+            new_pos[0] = min(
+                self.width-1,
+                new_pos[0]+1
+            )
+
+
+
+        # Wall collision
+
         if tuple(new_pos) in self.walls:
+
             self.score -= 5
+
         else:
+
             self.agent_pos = new_pos
 
-        tuple_pos = tuple(self.agent_pos)
-       
-       
-        if tuple_pos in self.food_positions:
-            self.food_positions.remove(tuple_pos)
+
+
+        current = tuple(self.agent_pos)
+
+
+
+        # Eat food
+
+        if current in self.food_positions:
+
+            self.food_positions.remove(current)
+
             self.score += 20
 
-       
-        if tuple_pos in self.toxic_traps:
-            self.score -= 15  
-            self.toxic_traps.discard(tuple_pos)  
 
-       
-        for op in self.opponents:
-            move = random.choice(['Up', 'Down', 'Left', 'Right', 'Stay'])
-            if move == 'Up' and op[1] < self.height - 1:
-                op[1] += 1
-            elif move == 'Down' and op[1] > 0:
-                op[1] -= 1
-            elif move == 'Left' and op[0] > 0:
-                op[0] -= 1
-            elif move == 'Right' and op[0] < self.width - 1:
-                op[0] += 1
 
-           
-            if op == self.agent_pos:
-                self.score -= 50
-                self.collision = True
+        # Hit trap
 
-    def is_done(self) -> bool:
-        return len(self.food_positions) == 0 or self.steps >= 60 or self.collision
+        if current in self.toxic_traps:
+
+            self.toxic_traps.remove(current)
+
+            self.score -= 15
+
+
+
+
+
+    def is_done(self):
+
+        return (
+            len(self.food_positions) == 0
+            or self.steps >= 60
+        )
+
+
+
 
 
 class GridGameGUI:
-   
 
-    def __init__(self, root, width=10, height=10, num_food=12, num_opponents=2, num_traps=5, walls=None):
+
+    def __init__(self, root):
+
         self.root = root
-        self.root.title("IT3012 - Scalable Multi-Agent Grid Hunt with Toxic Traps")
 
-        self.env = VisualGridHuntGame(width=width, height=height, num_food=num_food,
-                                      num_opponents=num_opponents, num_traps=num_traps,
-                                      custom_walls=walls)
+        self.root.title(
+            "Local Perception Grid Hunt"
+        )
 
-       
-        max_canvas_dim = 600
-        self.cell_size = max(20, min(max_canvas_dim // self.env.width, max_canvas_dim // self.env.height))
 
-        canvas_w = self.env.width * self.cell_size
-        canvas_h = self.env.height * self.cell_size
+        self.env = VisualGridHuntGame(
+            width=12,
+            height=12,
+            num_food=15,
+            num_traps=5
+        )
 
-        self.canvas = tk.Canvas(root, width=canvas_w, height=canvas_h, bg="white")
+
+        self.cell_size = 50
+
+
+        self.canvas = tk.Canvas(
+            root,
+            width=600,
+            height=600,
+            bg="white"
+        )
+
         self.canvas.pack()
 
-        self.label = tk.Label(root, text="Score: 0 | Steps: 0", font=("Arial", 14))
-        self.label.pack(pady=10)
 
-        self.btn = tk.Button(root, text="Start Simulation", command=self.run_loop, font=("Arial", 12), bg="#000066",
-                             fg="white")
-        self.btn.pack(pady=5)
 
-        self.draw_grid()
+        self.label = tk.Label(
+            root,
+            text="Score:0",
+            font=("Arial",14)
+        )
 
-    def draw_grid(self):
-        """
-        Step 2.3: Render the grid including walls, food, opponents, agent, and toxic traps.
-        Traps are rendered as purple shapes.
-        """
+        self.label.pack()
+
+
+
+        self.button = tk.Button(
+            root,
+            text="Start",
+            command=self.run
+        )
+
+        self.button.pack()
+
+
+
+        self.draw()
+
+
+
+    def draw(self):
+
         self.canvas.delete("all")
 
-       
+
         for x in range(self.env.width):
+
             for y in range(self.env.height):
-                x1 = x * self.cell_size
-                y1 = (self.env.height - 1 - y) * self.cell_size
-                x2 = x1 + self.cell_size
-                y2 = y1 + self.cell_size
 
-                color = "#f1f5f9" if (x, y) not in self.env.walls else "#64748b"
-                self.canvas.create_rectangle(x1, y1, x2, y2, fill=color, outline="#cbd5e1")
+                x1 = x*self.cell_size
 
-               
-                if self.cell_size >= 40 and (x, y) in self.env.walls:
-                    self.canvas.create_text(x1 + self.cell_size / 2, y1 + self.cell_size / 2, text="W", fill="white",
-                                            font=("Arial", 8, "bold"))
+                y1 = (self.env.height-y-1)*self.cell_size
 
-       
-        for fx, fy in self.env.food_positions:
-            offset = self.cell_size * 0.25
-            x1 = fx * self.cell_size + offset
-            y1 = (self.env.height - 1 - fy) * self.cell_size + offset
-            self.canvas.create_oval(x1, y1, x1 + self.cell_size * 0.5, y1 + self.cell_size * 0.5, fill="#f59e0b",
-                                    outline="#d97706")
+                x2 = x1+self.cell_size
 
-       
-        for ox, oy in self.env.opponents:
-            offset = self.cell_size * 0.2
-            x1 = ox * self.cell_size + offset
-            y1 = (self.env.height - 1 - oy) * self.cell_size + offset
-            self.canvas.create_rectangle(x1, y1, x1 + self.cell_size * 0.6, y1 + self.cell_size * 0.6, fill="#990000",
-                                         outline="#7a0000")
+                y2 = y1+self.cell_size
 
-       
-        for tx, ty in self.env.toxic_traps:
-            offset = self.cell_size * 0.3
-            x_center = tx * self.cell_size + self.cell_size / 2
-            y_center = (self.env.height - 1 - ty) * self.cell_size + self.cell_size / 2
-           
-           
-            self.canvas.create_line(x_center - offset, y_center - offset,
-                                   x_center + offset, y_center + offset,
-                                   fill="#7c3aed", width=2)
-            self.canvas.create_line(x_center + offset, y_center - offset,
-                                   x_center - offset, y_center + offset,
-                                   fill="#7c3aed", width=2)
-           
-           
-            self.canvas.create_oval(x_center - offset, y_center - offset,
-                                   x_center + offset, y_center + offset,
-                                   outline="#7c3aed", fill="", width=1)
 
-       
-        ax, ay = self.env.agent_pos
-        offset = self.cell_size * 0.15
-        x1 = ax * self.cell_size + offset
-        y1 = (self.env.height - 1 - ay) * self.cell_size + offset
-        self.canvas.create_oval(x1, y1, x1 + self.cell_size * 0.7, y1 + self.cell_size * 0.7, fill="#000066",
-                                outline="#1e3a8a")
+                color = "gray" if (x,y) in self.env.walls else "white"
 
-    def run_loop(self):
-        self.btn.config(state="disabled")
+
+                self.canvas.create_rectangle(
+                    x1,y1,x2,y2,
+                    fill=color
+                )
+
+
+
+        # Food
+
+        for x,y in self.env.food_positions:
+
+            self.canvas.create_oval(
+                x*50+15,
+                (self.env.height-y-1)*50+15,
+                x*50+35,
+                (self.env.height-y-1)*50+35,
+                fill="orange"
+            )
+
+
+
+        # Traps
+
+        for x,y in self.env.toxic_traps:
+
+            self.canvas.create_text(
+                x*50+25,
+                (self.env.height-y-1)*50+25,
+                text="X",
+                fill="purple",
+                font=("Arial",20)
+            )
+
+
+
+        # Agent
+
+        x,y = self.env.agent_pos
+
+
+        self.canvas.create_oval(
+            x*50+10,
+            (self.env.height-y-1)*50+10,
+            x*50+40,
+            (self.env.height-y-1)*50+40,
+            fill="blue"
+        )
+
+
+
+
+
+    def run(self):
 
         def step():
+
             if not self.env.is_done():
-               
-                action = random.choice(['Up', 'Down', 'Left', 'Right'])
+
+                action = random.choice(
+                    [
+                        "Up",
+                        "Down",
+                        "Left",
+                        "Right"
+                    ]
+                )
+
+
                 self.env.execute_action(action)
 
-               
+
                 percept = self.env.get_percept()
 
-                self.draw_grid()
-               
-               
-                status_text = f"Score: {self.env.score} | Steps: {self.env.steps} | Action: {action}"
-                if percept['smells_toxin']:
-                    status_text += " | ⚠️ TOXIN DETECTED!"
-                if percept['smells_food']:
-                    status_text += " | 🍽️ FOOD FOUND!"
-                   
-                self.label.config(text=status_text)
-                self.root.after(250, step)
+
+                print(percept)
+
+
+                self.draw()
+
+
+                self.label.config(
+                    text=f"Score: {self.env.score} | {percept}"
+                )
+
+
+                self.root.after(
+                    500,
+                    step
+                )
+
+
+
             else:
-                end_text = f"Collision! Game Over! Final Score: {self.env.score}" if self.env.collision else f"Finished! Final Score: {self.env.score}"
-                self.label.config(text=end_text)
-                self.btn.config(state="normal")
+
+                self.label.config(
+                    text=f"Finished | Final Score: {self.env.score}"
+                )
+
+
 
         step()
 
 
+
+
+
 if __name__ == "__main__":
+
     root = tk.Tk()
 
-    app = GridGameGUI(root, width=12, height=12, num_food=15, num_opponents=0, num_traps=5)
+    app = GridGameGUI(root)
+
     root.mainloop()
